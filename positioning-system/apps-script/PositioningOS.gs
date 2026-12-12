@@ -43,12 +43,27 @@ function sh_(n) { return book_().getSheetByName(n); }
 function esc_(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;'); }
 function now_() { return new Date(); }
 
-function rows_(name) {
+function tabRowCount_(name) {
+  var s = sh_(name);
+  return s ? Math.max(s.getLastRow() - 1, 0) : 0;
+}
+
+/** Rows of a tab as objects. `limit` returns only the NEWEST rows, which is
+ *  what every caller actually wants: these tabs are append-only, so the tail
+ *  is the recent history. Reading a whole year to report on one week is what
+ *  made this time out. */
+function rows_(name, limit) {
   var s = sh_(name);
   if (!s || s.getLastRow() < 2) return [];
-  var v = s.getRange(1, 1, s.getLastRow(), s.getLastColumn()).getValues();
-  var head = v[0].map(String);
-  return v.slice(1).map(function (r) {
+  var last = s.getLastRow(), width = s.getLastColumn();
+  var head = s.getRange(1, 1, 1, width).getValues()[0].map(String);
+  var first = 2, count = last - 1;
+  if (limit && limit > 0 && count > limit) {
+    first = last - limit + 1;
+    count = limit;
+  }
+  var v = s.getRange(first, 1, count, width).getValues();
+  return v.map(function (r) {
     var o = {}; head.forEach(function (h, i) { o[h] = r[i]; }); return o;
   });
 }
@@ -236,7 +251,12 @@ function doGet(e) {
     if (action === 'ping')    return out({ ok: true, system: 'positioning-os',
                                            sheet: book_().getName(), url: book_().getUrl() });
     if (!e.parameter.tab) return out({ ok: false, error: 'no tab' });
-    return out({ ok: true, rows: rows_(e.parameter.tab) });
+    // Agent Log grew past what one response can serialise inside the caller's
+    // 60-second timeout, which silently broke the weekly report. A caller that
+    // only needs the last week can now say so.
+    var lim = Number(e.parameter.limit) > 0 ? Number(e.parameter.limit) : 0;
+    return out({ ok: true, rows: rows_(e.parameter.tab, lim),
+                 truncated: lim > 0 && tabRowCount_(e.parameter.tab) > lim });
   } catch (err) {
     return out({ ok: false, error: String(err) });
   }
@@ -303,7 +323,7 @@ var COUNTIES = [{f:'061',n:'Hamilton'},{f:'017',n:'Butler'},{f:'165',n:'Warren'}
 function pullCensus_() {
   var out = { naics:'', label:'', rows:[], errors:[], total:0, skipped:false };
   var today = Utilities.formatDate(now_(), book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
-  var already = rows_(T.RESEARCH).some(function (r) {
+  var already = rows_(T.RESEARCH, 60).some(function (r) {
     return String(r['Research ID'] || '').indexOf('CBP-') === 0 &&
            String(r['Date'] || '').indexOf(today) === 0;
   });
@@ -398,9 +418,9 @@ function dailyRun_() {
 function emailDailyReport() {
   var ss = book_(), tz = ss.getSpreadsheetTimeZone();
   var cut = new Date(Date.now() - 864e5);
-  var logs = rows_(T.LOG).filter(function (r) {
+  var logs = rows_(T.LOG, 400).filter(function (r) {
     return r.Timestamp && new Date(r.Timestamp) >= cut; });
-  var escs = rows_(T.ESC).filter(function (e) {
+  var escs = rows_(T.ESC, 500).filter(function (e) {
     return String(e.Status).toUpperCase() === 'OPEN'; });
   var high = escs.filter(function (e) { return String(e.Severity).toUpperCase() === 'HIGH'; });
 
@@ -496,7 +516,7 @@ function emailWeeklyReport() {
   for (var i = v.length - 1; i >= 1; i--) {
     if (String(v[i][sentCol - 1]).toUpperCase() === 'YES') continue;
     var o = {}; head.forEach(function (h, j) { o[h] = v[i][j]; });
-    var escs = rows_(T.ESC).filter(function (e) { return String(e.Status).toUpperCase() === 'OPEN'; });
+    var escs = rows_(T.ESC, 500).filter(function (e) { return String(e.Status).toUpperCase() === 'OPEN'; });
 
     var html = '<h2>Positioning OS — week ending ' + esc_(o['Week ending']) + '</h2>' +
       '<p>' + esc_(o.Narrative) + '</p>' +
@@ -682,7 +702,7 @@ function notifyTelegram() {
   if (!props_().getProperty(TG_CHAT)) { Logger.log('Telegram not set up; skipped.'); return; }
 
   var cut = new Date(Date.now() - 864e5);
-  var logs = rows_(T.LOG).filter(function (r) {
+  var logs = rows_(T.LOG, 400).filter(function (r) {
     return r.Timestamp && new Date(r.Timestamp) >= cut; });
 
   var estab = 0, filings = 0, changed = 0, failed = 0, people = 0, macRan = false;
@@ -712,7 +732,7 @@ function notifyTelegram() {
 function pushEscalations_() {
   var since = props_().getProperty(TG_LAST) || '';
   var newest = since;
-  var fresh = rows_(T.ESC).filter(function (e) {
+  var fresh = rows_(T.ESC, 500).filter(function (e) {
     var raised = String(e.Raised || '');
     if (String(e.Status).toUpperCase() !== 'OPEN') return false;
     if (since && raised <= since) return false;
@@ -833,7 +853,7 @@ var OPP_STATUS_COL = 13, OPP_NOTES_COL = 14;
 function digest_(since) {
   var tz = book_().getSpreadsheetTimeZone();
   var cut = new Date(Date.now() - 864e5);
-  var logs = rows_(T.LOG).filter(function (r) {
+  var logs = rows_(T.LOG, 400).filter(function (r) {
     return r.Timestamp && new Date(r.Timestamp) >= cut; });
 
   var d = { establishments: 0, form_d: 0, changes: 0, people: 0,
@@ -847,7 +867,7 @@ function digest_(since) {
     if (String(r['Run ID']).indexOf('AS-') !== 0) d.mac_ran = true;
   });
 
-  var escs = rows_(T.ESC).filter(function (e) {
+  var escs = rows_(T.ESC, 500).filter(function (e) {
     if (String(e.Status).toUpperCase() !== 'OPEN') return false;
     return !since || String(e.Raised || '') > since;
   }).slice(0, 25).map(function (e) {

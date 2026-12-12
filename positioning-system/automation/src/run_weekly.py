@@ -41,16 +41,17 @@ def main() -> int:
 
     read_errors = []
 
-    def safe(tab):
+    def safe(tab, limit=0):
         try:
-            return book.read(tab)
+            return book.read(tab, limit)
         except Exception as e:
             read_errors.append(f"{tab}: {str(e)[:160]}")
             return []
 
-    logs = _recent(safe(AGENT_LOG), "Timestamp", 7)
-    escs = [e for e in safe(ESCALATIONS) if str(e.get("Status", "")).upper() == "OPEN"]
-    mem_rows = safe(AGENT_MEMORY)
+    # A week of runs is a few hundred rows; the tab holds a year of them.
+    logs = _recent(safe(AGENT_LOG, 600), "Timestamp", 7)
+    escs = [e for e in safe(ESCALATIONS, 500) if str(e.get("Status", "")).upper() == "OPEN"]
+    mem_rows = safe(AGENT_MEMORY, 400)
     # Agent Memory is append-only: one row per source per run. Counting the raw
     # rows reported "sources watched: 2920" after a year, and kept a source in
     # the dead list forever on the strength of one bad week. Collapse to the

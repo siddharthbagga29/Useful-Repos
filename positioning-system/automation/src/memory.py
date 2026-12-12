@@ -40,7 +40,9 @@ class Memory:
         # nothing can register as changed, and retired sources come back to
         # life. The system would look healthy and detect nothing.
         try:
-            for r in book.read(AGENT_MEMORY):          # oldest -> newest
+            # One row per source per run, so the current state of eight
+            # sources is always in the last few hundred rows.
+            for r in book.read(AGENT_MEMORY, 400):     # oldest -> newest
                 sid = r.get("Source ID")
                 if sid:
                     self.latest[sid] = r               # last write wins

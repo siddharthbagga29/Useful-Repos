@@ -96,9 +96,19 @@ class Book:
 
     # ---- reads -------------------------------------------------------------
 
-    def read(self, tab: str) -> list[dict]:
+    def read(self, tab: str, limit: int = 0) -> list[dict]:
+        """Rows of a tab. `limit` returns only the newest N.
+
+        Reading a whole tab stopped working once Agent Log had a few thousand
+        rows: the web app could not serialise them inside this timeout, so the
+        weekly report silently lost every number it was meant to carry. Ask for
+        the tail you actually need.
+        """
+        params = {"token": self.token, "tab": tab}
+        if limit > 0:
+            params["limit"] = str(limit)
         try:
-            r = requests.get(self.url, params={"token": self.token, "tab": tab}, timeout=60)
+            r = requests.get(self.url, params=params, timeout=60)
             r.raise_for_status()
             data = r.json()
         except Exception as e:
