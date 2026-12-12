@@ -379,6 +379,111 @@ function setCensusKey() {
   Logger.log('Census key stored in Script Properties (not in the code).');
 }
 
+
+/* ===================== SEC FORM D (runs on Google) =====================
+ * This used to live only on the Mac, so a laptop asleep at 07:15 meant a day
+ * with no filings at all - and the emails for 8 to 12 December say exactly
+ * that: "0 establishments, 0 filings". Census already ran here; Form D is a
+ * plain HTTPS GET returning JSON, so there was never a reason it needed a
+ * computer. Now the two highest-value feeds both run on Google's servers and
+ * arrive whether or not any laptop is awake.
+ *
+ * The state check is the one the Python module learned the hard way:
+ * locationCodes is plural (the singular is accepted and silently ignored,
+ * which returns every Form D in the country), and each hit's own
+ * biz_locations is re-checked rather than trusted from the query.
+ */
+
+var FORMD_SEEN = 'FORMD_SEEN', FORMD_STATES = ['OH', 'KY', 'IN'];
+
+/** SEC asks callers to identify themselves. Read at run time from the account
+ *  this script already runs as, so no address is written into the source. */
+function secContact_() {
+  var who = '';
+  try { who = Session.getActiveUser().getEmail() || ''; } catch (e) { who = ''; }
+  return 'Positioning OS research' + (who ? ' (' + who + ')' : '');
+}
+
+function seenFilings_() {
+  try { return JSON.parse(props_().getProperty(FORMD_SEEN) || '[]'); }
+  catch (e) { return []; }
+}
+
+function rememberFilings_(ids) {
+  // Script Properties cap a value at 9 KB. An accession is ~19 bytes, so 300
+  // is safe and far longer than the 7-day window a filing can reappear in.
+  try { props_().setProperty(FORMD_SEEN, JSON.stringify(ids.slice(-300))); }
+  catch (e) { Logger.log('formd state: ' + e); }
+}
+
+function pullFormD_(days) {
+  var out = { filings: [], errors: [], located: 0, unlocated: 0, repeats: 0, dropped: 0 };
+  var tz = book_().getSpreadsheetTimeZone();
+  var today = new Date();
+  var since = new Date(today.getTime() - (days || 7) * 864e5);
+  var fmt = function (d) { return Utilities.formatDate(d, tz, 'yyyy-MM-dd'); };
+
+  var remembered = seenFilings_();
+  var seen = {};
+  remembered.forEach(function (a) { seen[a] = true; });
+  var fresh = [];
+
+  FORMD_STATES.forEach(function (st) {
+    var url = 'https://efts.sec.gov/LATEST/search-index?q=%22%22&forms=D&dateRange=custom'
+            + '&startdt=' + fmt(since) + '&enddt=' + fmt(today) + '&locationCodes=' + st;
+    try {
+      var r = UrlFetchApp.fetch(url, { muteHttpExceptions: true, headers: {
+        'User-Agent': secContact_(), 'Accept': 'application/json' } });
+      if (r.getResponseCode() !== 200) {
+        out.errors.push(st + ': HTTP ' + r.getResponseCode());
+        return;
+      }
+      var hits = ((JSON.parse(r.getContentText()) || {}).hits || {}).hits || [];
+      for (var i = 0; i < hits.length && i < 40; i++) {
+        var src = hits[i]._source || {};
+        var locs = src.biz_locations || [];
+        if (locs.length) { out.located++; } else { out.unlocated++; continue; }
+
+        var match = '';
+        for (var k = 0; k < locs.length; k++) {
+          if (String(locs[k]).replace(/\s+$/, '').slice(-4) === ', ' + st) { match = locs[k]; break; }
+        }
+        if (!match) { out.dropped++; continue; }
+
+        var adsh = String(hits[i]._id || '').split(':')[0].replace(/-/g, '');
+        if (!adsh) continue;
+        if (seen[adsh]) { out.repeats++; continue; }
+        seen[adsh] = true;
+        fresh.push(adsh);
+
+        var names = src.display_names || [];
+        var name = names.length ? String(names[0]).split('  (CIK')[0].replace(/^\s+|\s+$/g, '')
+                                : '(name not in index)';
+        var cik = String((src.ciks || [''])[0]).replace(/^0+/, '');
+        out.filings.push({
+          name: name, state: st, location: match, filed: src.file_date || '',
+          url: cik && adsh ? 'https://www.sec.gov/Archives/edgar/data/' + cik + '/' + adsh + '/'
+                           : 'https://www.sec.gov/edgar/search/'
+        });
+      }
+    } catch (err) {
+      out.errors.push(st + ': ' + err);
+    }
+  });
+
+  rememberFilings_(remembered.concat(fresh));
+
+  if (out.located === 0 && out.unlocated > 0) {
+    // Same refusal the Python module makes: rather than label filings with a
+    // state that could not be read back, write none and say why.
+    out.filings = [];
+    out.errors.push('EDGAR returned ' + out.unlocated + ' hit(s) and none carried '
+      + 'biz_locations, so no filing could be confirmed as OH/KY/IN. The index '
+      + 'field has most likely been renamed.');
+  }
+  return out;
+}
+
 /* ============================ CRM AUDIT ============================ */
 
 function auditCRM_() {
