@@ -321,7 +321,7 @@ var COUNTIES = [{f:'061',n:'Hamilton'},{f:'017',n:'Butler'},{f:'165',n:'Warren'}
 /** Runs only if the Mac has not already logged a CBP pull today, so the two
  *  halves never duplicate each other. */
 function pullCensus_() {
-  var out = { naics:'', label:'', rows:[], errors:[], total:0, skipped:false };
+  var out = { naics:'', label:'', rows:[], errors:[], total:0, skipped:false, keyProblem:'' };
   var today = Utilities.formatDate(now_(), book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
   var already = rows_(T.RESEARCH, 60).some(function (r) {
     return String(r['Research ID'] || '').indexOf('CBP-') === 0 &&
@@ -340,8 +340,21 @@ function pullCensus_() {
             '&for=county:' + c.f + '&in=state:39&NAICS2017=' + out.naics +
             (key ? '&key=' + key : '');
     try {
-      var r = UrlFetchApp.fetch(u, { muteHttpExceptions: true });
-      if (r.getResponseCode() !== 200) { out.errors.push(c.n + ': HTTP ' + r.getResponseCode()); return; }
+      var r = UrlFetchApp.fetch(u, { muteHttpExceptions: true, followRedirects: false });
+      var code = r.getResponseCode();
+      // A Census key that is missing or wrong is not an error status: the API
+      // 302-redirects to missing_key.html. Followed, that HTML fails to parse
+      // and the day is logged as a nameless FAILED, which is what hid this for
+      // a week. Caught here, the report can say what is actually wrong.
+      if (code === 301 || code === 302) {
+        var to = String(r.getAllHeaders()['Location'] || r.getAllHeaders()['location'] || '');
+        out.keyProblem = to.indexOf('invalid_key') >= 0 ? 'invalid' : 'missing';
+        out.errors.push(c.n + ': Census redirected to ' + (out.keyProblem === 'invalid'
+          ? 'invalid_key.html — CENSUS_API_KEY in Script Properties is not a valid key.'
+          : 'missing_key.html — CENSUS_API_KEY is not set in Script Properties.'));
+        return;
+      }
+      if (code !== 200) { out.errors.push(c.n + ': HTTP ' + code); return; }
       var d = JSON.parse(r.getContentText());
       if (!d || d.length < 2) { out.errors.push(c.n + ': no rows'); return; }
       var h = d[0], ei = h.indexOf('ESTAB'), mi = h.indexOf('EMP'), li = h.indexOf('NAICS2017_LABEL');
@@ -506,16 +519,93 @@ function auditCRM_() {
 
 function runDailyNow() { dailyRun_(); Logger.log('Daily job complete.'); }
 
+/** True when the laptop has already logged this module in the last 20 hours.
+ *  Both halves of the system can pull the same feed, and they keep separate
+ *  dedupe state, so without this guard a filing lands twice. Compared on
+ *  elapsed hours rather than a calendar date, because the laptop writes UTC
+ *  timestamps and the book is on Eastern. */
+function macAlreadyRan_(module) {
+  var cut = new Date(Date.now() - 20 * 36e5);
+  return rows_(T.LOG, 200).some(function (r) {
+    return String(r.Module || '') === module &&
+           String(r['Run ID'] || '').indexOf('AS-') !== 0 &&
+           r.Timestamp && new Date(r.Timestamp) >= cut;
+  });
+}
+
+/** Writes one Escalations row. Google raises only faults that mean the feed
+ *  itself is broken — never a "look at this" nudge, which is what filled the
+ *  tab with seventy repeats of the same five lines. */
+function escalate_(runId, severity, category, what, why, suggested, url, notes) {
+  ensureTab_(T.ESC).appendRow([
+    'ESC-' + runId + '-' + String(category).replace(/\s+/g, '').slice(0, 12),
+    new Date().toISOString(), severity, category, what, why, suggested,
+    url || '', 'OPEN', '', notes || '']);
+}
+
 function dailyRun_() {
+  var runId = 'AS-' + Utilities.formatDate(now_(), 'GMT', 'yyyyMMdd');
+  var tz = book_().getSpreadsheetTimeZone();
+
   try { repairDashboard_(); } catch (e) { Logger.log('repair: ' + e); }
+
   try {
     var c = pullCensus_();
-    ensureTab_(T.LOG).appendRow(['AS-' + Utilities.formatDate(now_(), 'GMT', 'yyyyMMdd'),
+    ensureTab_(T.LOG).appendRow([runId,
       new Date().toISOString(), 'census',
       c.skipped ? 'skipped (Mac already pulled)' : 'CBP NAICS ' + c.naics,
       c.skipped ? 'SKIP' : (c.rows.length ? 'OK' : 'FAILED'),
       c.total, c.rows.length ? c.rows[0].url : '', 0, c.errors.join('; ').slice(0, 400)]);
+    if (c.keyProblem) {
+      escalate_(runId, 'HIGH', 'Census key',
+        'The Census API rejected every county request: the key is ' + c.keyProblem + '.',
+        'Census is the half of the research that runs on Google whether or not the '
+          + 'laptop is awake. While the key is ' + c.keyProblem + ' the daily report '
+          + 'reads "0 establishments" on every day the laptop misses, which looks '
+          + 'like a quiet day rather than a broken feed.',
+        'Apps Script → Project Settings → Script Properties → set CENSUS_API_KEY to '
+          + 'the same key that is in the laptop config.json, then run runDailyNow.',
+        'https://api.census.gov/data/key_signup.html', c.errors.join('; ').slice(0, 360));
+    }
   } catch (e) { Logger.log('census: ' + e); }
+
+  // Form D runs here, not only on the laptop, so a sleeping machine no longer
+  // costs the day. No "new fund close" nudge is raised from this side: the
+  // filings are in Opportunities and the report counts them.
+  try {
+    if (macAlreadyRan_('edgar')) {
+      ensureTab_(T.LOG).appendRow([runId, new Date().toISOString(), 'edgar',
+        'Form D OH/KY/IN', 'SKIP', 0, '', 0, 'skipped (Mac already pulled)']);
+    } else {
+      var f = pullFormD_(7);
+      var opp = ensureTab_(T.OPPS), wrote = f.filings.slice(0, 12);
+      wrote.forEach(function (fil, i) {
+        opp.appendRow([
+          'OPP-' + runId + '-' + fil.state + '-' + (i + 1), 'Deal',
+          'New Form D filing: ' + fil.name + ' (' + fil.location + '), filed ' + fil.filed,
+          '', fil.name, 'Identified', '',
+          'A manager that just closed a vehicle must deploy it, and small firms add '
+            + 'junior headcount when they do. These seats are never posted.',
+          'Read the filing; if it is a buyout or credit fund in range, source the team page.',
+          Utilities.formatDate(now_(), tz, 'yyyy-MM-dd'), 'No', 'No', 'OPEN', fil.url]);
+      });
+      ensureTab_(T.LOG).appendRow([runId, new Date().toISOString(), 'edgar',
+        'Form D OH/KY/IN', wrote.length ? 'OK' : 'EMPTY', wrote.length, '', 0,
+        ('kept ' + f.located + ', out of region ' + f.dropped + ', already seen '
+          + f.repeats + '. ' + f.errors.join('; ')).slice(0, 400)]);
+      if (f.located === 0 && f.unlocated > 0) {
+        escalate_(runId, 'HIGH', 'Form D screening disabled',
+          'EDGAR returned ' + f.unlocated + ' hits and none carried a location field.',
+          'No filing could be confirmed as OH/KY/IN, so none was written. Writing them '
+            + 'would have filled Opportunities with out-of-region filings that look '
+            + 'exactly like real leads.',
+          'Open the EDGAR full-text search by hand and check whether biz_locations was '
+            + 'renamed, then update pullFormD_.',
+          'https://efts.sec.gov/LATEST/search-index?q=%22%22&forms=D',
+          f.errors.join('; ').slice(0, 360));
+      }
+    }
+  } catch (e) { Logger.log('formd: ' + e); }
 }
 
 /* =========================== DAILY EMAIL =========================== */
@@ -579,9 +669,21 @@ function emailDailyReport() {
   // Previously only HIGH was listed, so a MEDIUM was counted in the KPIs and
   // then contradicted by "Nothing needs you today" on the next line. An email
   // that argues with itself is one you stop reading.
+  // Every run re-raises the faults that are still true, so the same five lines
+  // arrived seventy times and the email became unreadable. Collapse on what the
+  // row actually says and carry the repeat count, which is itself the signal:
+  // a fault standing for fourteen runs is worse than one standing for one.
   var render = function (list) {
-    return '<ul>' + list.map(function (e) {
+    var order = [], byKey = {};
+    list.forEach(function (e) {
+      var key = String(e.Category) + '|' + String(e['What happened']);
+      if (!byKey[key]) { byKey[key] = { e: e, n: 0 }; order.push(key); }
+      byKey[key].n++;
+    });
+    return '<ul>' + order.map(function (key) {
+      var g = byKey[key], e = g.e;
       return '<li><b>' + esc_(e.Category) + ':</b> ' + esc_(e['What happened']) +
+        (g.n > 1 ? ' <b>(still open after ' + g.n + ' runs)</b>' : '') +
         '<br><i>' + esc_(e['Why it needs you']) + '</i><br>→ ' + esc_(e['Suggested action']) +
         (e['Source URL'] ? ' <a href="' + esc_(e['Source URL']) + '">open</a>' : '') + '</li>';
     }).join('') + '</ul>';
