@@ -102,9 +102,10 @@ def main() -> int:
 
         if f["filings"]:
             book.escalate(run_id, "MEDIUM", "New fund close",
-                          f"{len(f['filings'])} new Form D filings in OH/KY/IN.",
+                          "New Form D filings in OH/KY/IN are waiting to be read.",
                           "Fund closes are the highest-signal hiring lead available to you.",
-                          "Review the Opportunities rows; source team pages for any in range.")
+                          "Review the Opportunities rows; source team pages for any in range.",
+                          notes=f"{len(f['filings'])} filings this run.")
             escalations += 1
     except Exception as e:
         book.log(run_id, "edgar", "Form D", "EXCEPTION", 0, "", time.time() - t0, str(e)[:400])
@@ -184,7 +185,10 @@ def main() -> int:
         book.escalate(run_id, "HIGH", "Scraper crashed",
                       "Playwright raised before any source was processed.",
                       "No change detection ran today.",
-                      "Run `python -m playwright install chromium` and re-run run_daily.py.",
+                      "Run `~/.positioning-os/venv/bin/python -m playwright install "
+                      "chromium` and re-run run_daily.py. Plain `python` is not on the "
+                      "PATH on macOS, and `python3` installs Chromium for the system "
+                      "interpreter, not the venv the daily job runs in.",
                       notes=str(e)[:300])
         escalations += 1
 

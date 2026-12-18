@@ -321,7 +321,7 @@ var COUNTIES = [{f:'061',n:'Hamilton'},{f:'017',n:'Butler'},{f:'165',n:'Warren'}
 /** Runs only if the Mac has not already logged a CBP pull today, so the two
  *  halves never duplicate each other. */
 function pullCensus_() {
-  var out = { naics:'', label:'', rows:[], errors:[], total:0, skipped:false, keyProblem:'' };
+  var out = { naics:'', label:'', rows:[], errors:[], total:0, skipped:false, keyProblem:'', keyShape:'' };
   var today = Utilities.formatDate(now_(), book_().getSpreadsheetTimeZone(), 'yyyy-MM-dd');
   var already = rows_(T.RESEARCH, 60).some(function (r) {
     return String(r['Research ID'] || '').indexOf('CBP-') === 0 &&
@@ -334,7 +334,10 @@ function pullCensus_() {
   p.setProperty('naicsIdx', String(i + 1));
   out.naics = NAICS_ROTATION[i];
 
-  var key = p.getProperty('CENSUS_API_KEY') || '';
+  // Trimmed: a value pasted into Script Properties often carries a trailing
+  // newline, and Census rejects the key as invalid rather than saying why.
+  var key = String(p.getProperty('CENSUS_API_KEY') || '').replace(/^\s+|\s+$/g, '');
+  out.keyShape = key ? (key.length + ' chars, starts ' + key.slice(0, 4)) : 'not set';
   COUNTIES.forEach(function (c) {
     var u = 'https://api.census.gov/data/2022/cbp?get=ESTAB,EMP,NAICS2017_LABEL' +
             '&for=county:' + c.f + '&in=state:39&NAICS2017=' + out.naics +
@@ -565,7 +568,11 @@ function dailyRun_() {
           + 'like a quiet day rather than a broken feed.',
         'Apps Script → Project Settings → Script Properties → set CENSUS_API_KEY to '
           + 'the same key that is in the laptop config.json, then run runDailyNow.',
-        'https://api.census.gov/data/key_signup.html', c.errors.join('; ').slice(0, 360));
+        'https://api.census.gov/data/key_signup.html',
+        ('Stored key: ' + c.keyShape + '. A working key is 40 hex characters. If the '
+          + 'length is not 40, the paste picked up a stray character or the wrong text; '
+          + 'if it is 40 and still rejected, the key has not been activated from the '
+          + 'Census signup email. ' + c.errors.join('; ')).slice(0, 360));
     }
   } catch (e) { Logger.log('census: ' + e); }
 
