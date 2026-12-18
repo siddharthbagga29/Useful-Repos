@@ -1,5 +1,5 @@
 const fs=require('fs');
-const src=fs.readFileSync('/home/user/Useful-Repos/positioning-system/apps-script/PositioningOS.gs','utf8');
+const src=fs.readFileSync(require('path').join(__dirname,'PositioningOS.gs'),'utf8');
 
 function makeEnv(opts){
   const tabs={};

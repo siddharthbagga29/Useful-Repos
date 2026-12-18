@@ -1,5 +1,5 @@
 const fs=require('fs');
-const src=fs.readFileSync('/home/user/Useful-Repos/positioning-system/apps-script/PositioningOS.gs','utf8');
+const src=fs.readFileSync(require('path').join(__dirname,'PositioningOS.gs'),'utf8');
 const HDR_LOG=['Run ID','Timestamp','Module','Action','Result','Items','Source URL','Duration (s)','Notes'];
 const HDR_ESC=['Escalation ID','Raised','Severity','Category','What happened','Why it needs you','Suggested action','Source URL','Status','Resolved','Notes'];
 
