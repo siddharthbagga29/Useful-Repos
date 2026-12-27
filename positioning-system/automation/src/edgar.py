@@ -26,7 +26,7 @@ def _load_seen(cfg: dict) -> list:
         return []
 
 
-def _save_seen(cfg: dict, ids: list) -> None:
+def save_seen(cfg: dict, ids: list) -> None:
     # Newest last, capped. A filing drops out of the 7-day window long before
     # it drops out of this list, so it can never reappear as new.
     try:
@@ -101,7 +101,9 @@ def recent_form_d(cfg: dict, states=("OH", "KY", "IN"), days: int = 7) -> dict:
         except Exception as e:
             out["errors"].append(f"{st}: {e} — {url}")
 
-    _save_seen(cfg, remembered + fresh)
+    # Not saved here: a filing is only "seen" once its row is in the sheet.
+    # Saving first lost every filing found on a day the write failed.
+    out["seen"] = remembered + fresh
 
     if out["located"] == 0 and out["unlocated"] > 0:
         out["errors"].append(

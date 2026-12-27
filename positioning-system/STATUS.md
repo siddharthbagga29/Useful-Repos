@@ -58,8 +58,10 @@ be created. The Apps Script endpoint replaces it entirely.
 | Sun 17:00 | Mac | Writes the weekly row, including the week's deals ranked by the Investment Director |
 | Sun 18:00 | Google | Weekly email |
 
-`RunAtLoad` is off on both launchd jobs: **if the Mac is asleep at 07:15 the day
-is skipped, not caught up.** The Google half still runs, so a Census pull and the
+The Mac's daily job also starts at login and at 10:05, 13:05 and 18:05, and exits
+at once if a run already succeeded that day. If the Mac is asleep, offline or
+logged out at all of them, the day is skipped. The weekly job has no catch-up.
+The Google half still runs, so a Census pull and the
 report arrive regardless — the email will say the Mac did not run.
 
 ---

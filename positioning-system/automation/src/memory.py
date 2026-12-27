@@ -16,6 +16,8 @@ from __future__ import annotations
 import datetime as dt
 from .sheets import Book, AGENT_MEMORY
 
+OTHER_PAGE = "interrupted by another navigation"
+
 
 def _now() -> str:
     return dt.datetime.now().isoformat(timespec="seconds")
@@ -61,17 +63,26 @@ class Memory:
     def priority(self, sid: str) -> int:
         return _int(self.get(sid).get("Priority"), 5)
 
-    def should_skip(self, sid: str, limit: int) -> bool:
+    def should_skip(self, source: dict, limit: int) -> bool:
         """A source that has failed `limit` runs in a row is not scraped again
         until a human looks at it. Hammering a dead URL is noise; the
-        escalation is the useful output."""
-        return self.failures(sid) >= limit
+        escalation is the useful output.
+
+        Correcting the URL in config.json is that look, so a source whose URL
+        differs from the one that failed is tried again. So is one whose last
+        error was another page's navigation: that was a bug in our own scraper
+        (shared tab, fixed 2026-12-27) and says nothing about the source."""
+        last = self.get(source["id"])
+        if last.get("URL") != source["url"] or OTHER_PAGE in str(last.get("Notes", "")):
+            return False
+        return self.failures(source["id"]) >= limit
 
     def record(self, source: dict, ok: bool, items: int,
                content_hash: str = "", note: str = "") -> None:
         sid = source["id"]
         prev = self.get(sid)
-        fails = 0 if ok else self.failures(sid) + 1
+        moved = prev.get("URL") != source.get("url")      # old strikes were the old URL's
+        fails = 0 if ok else 1 if moved else self.failures(sid) + 1
         # Productive sources float up; flaky ones sink. 1 = scraped first.
         priority = max(1, min(9, 5 - (1 if items else 0) + fails))
 

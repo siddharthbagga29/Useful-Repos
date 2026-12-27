@@ -7,13 +7,19 @@
   <array>
     <string>__VENV__/bin/python</string>
     <string>__REPO__/positioning-system/automation/src/run_daily.py</string>
+    <string>--scheduled</string>
   </array>
   <key>WorkingDirectory</key><string>__REPO__</string>
   <key>StartCalendarInterval</key>
-  <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>15</integer></dict>
-  <!-- If the Mac was asleep at 07:15, run as soon as it wakes. Without this a
-       closed laptop silently skips the day. -->
-  <key>RunAtLoad</key><false/>
+  <array>
+    <dict><key>Hour</key><integer>7</integer><key>Minute</key><integer>15</integer></dict>
+    <dict><key>Hour</key><integer>10</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>13</integer><key>Minute</key><integer>5</integer></dict>
+    <dict><key>Hour</key><integer>18</integer><key>Minute</key><integer>5</integer></dict>
+  </array>
+  <!-- 07:15 is the run. The later slots and the start at login only do anything
+       if no run has succeeded yet today (see _skip_reason in run_daily.py). -->
+  <key>RunAtLoad</key><true/>
   <key>StandardOutPath</key><string>__HOME__/.positioning-os/logs/daily.out</string>
   <key>StandardErrorPath</key><string>__HOME__/.positioning-os/logs/daily.err</string>
 </dict>

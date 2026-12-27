@@ -49,7 +49,8 @@ class DealTeam(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.dir)
         (self.dir / "deals").mkdir()
         self.cfg = {"deals_dir": str(self.dir / "deals"), "memo_dir": str(self.dir / "memos"),
-                    "listings_csv": str(self.dir / "listings.csv")}
+                    "listings_csv": str(self.dir / "listings.csv"),
+                    "state_dir": str(self.dir)}
         p = mock.patch.object(research, "web_search", return_value=[])
         p.start(); self.addCleanup(p.stop)
 

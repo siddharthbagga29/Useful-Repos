@@ -13,6 +13,7 @@ cell a human wrote.
 """
 from __future__ import annotations
 import datetime as dt
+import re
 import requests
 
 AGENT_LOG = "Agent Log"
@@ -104,6 +105,12 @@ class Book:
         self._marks: list[dict] = []
         self._esc_n = 0
 
+    def _safe(self, e: Exception) -> str:
+        """requests puts the full URL, token included, in its error text, and
+        that text goes to the logs and into the sheet."""
+        return re.sub(r"/macros/s/[^\s'\")]+", "/macros/s/<redacted>",
+                      str(e)).replace(self.token, "<redacted>")
+
     # ---- reads -------------------------------------------------------------
 
     def read(self, tab: str, limit: int = 0) -> list[dict]:
@@ -122,7 +129,7 @@ class Book:
             r.raise_for_status()
             data = r.json()
         except Exception as e:
-            raise SheetError(f"read {tab!r} failed: {e}") from e
+            raise SheetError(f"read {tab!r} failed: {self._safe(e)}") from None
         if not data.get("ok"):
             raise SheetError(f"read {tab!r} refused: {data.get('error')}")
         return data.get("rows", [])
@@ -153,8 +160,8 @@ class Book:
             data = r.json()
         except Exception as e:
             raise SheetError(
-                f"flush failed ({sum(len(v) for v in self._pending.values())} rows held): {e}"
-            ) from e
+                f"flush failed ({sum(len(v) for v in self._pending.values())} rows held): {self._safe(e)}"
+            ) from None
         if not data.get("ok"):
             raise SheetError(f"flush refused: {data.get('error')}")
         self._pending.clear()

@@ -85,3 +85,77 @@ Every row below was read back from the sheet through the endpoint:
   runs. This is harmless, but repeated self-tests skip sectors.
 
 No unresolved errors.
+
+---
+
+# Mac verification — 2026-12-27
+
+Job: `MAC-TASK.md`. No secrets below.
+
+**1. Pull.** Already up to date at `c6b71e9`; `src/dealteam.py` present. Untracked
+`.DS_Store` files and `freefall/` left alone.
+
+**2. Install.** Requirements satisfied. `~/.positioning-os/deals` and `memos` were
+missing, and the installed plist dated from 29 October, so the current
+`install.sh` had not been run. Created both folders. Tests: 19 passed at the
+start, 24 after the changes below; the two Apps Script test files also pass (20 and 8).
+
+**3. Self-test.** Config, endpoint, Census key, Census API and Playwright OK.
+Watch sources 3/8 at first, 7/8 when re-run after the fixes in step 6. It still
+exits with 1 failed check because of Silverstone, so it is not all green.
+
+**4. Daily run** `20261227-1759`, run by hand once, after the fixes: exit 0, 27
+rows. Read back from Agent Log: `dealteam / eight-agent review / EMPTY`, as
+expected. Census OK (NAICS 5617, 1,074 establishments), Form D EMPTY, 7 sources
+OK. `Book.read("Agent Log", 60)` returned exactly 60 rows, so the deployed script
+honours `limit`; whether it is the very latest version was not checked.
+
+**5. Missed days.** Two of the three did start:
+
+| Date | What the evidence shows |
+|---|---|
+| 20 Dec | Ran as `20261220-0716`, write failed: could not resolve script.google.com, 21 rows lost. System log: lid closed, DarkWake at 07:16:24. |
+| 21 Dec | Ran as `20261221-0726`, same DNS failure, 16 rows lost. Power log: on battery, asleep from 07:10:09, DarkWake at 07:26:32 for 2 s, then repeated sleep; the error was written at 08:26. |
+| 24 Dec | Never started. Kernel panic on the evening of 23 Dec, reboot at 22:07, no login until 11:18 on the 24th. FileVault is on and this is a LaunchAgent, so it needs a login. |
+
+The cause of the panics was not investigated.
+
+Fixed in our plist and scripts:
+- The job also starts at login and at 10:05, 13:05 and 18:05. `--scheduled` makes
+  it exit if a run already succeeded today, or before 07:15. It waits up to a
+  minute for DNS, then leaves the day to the next slot.
+- Installed and loaded. The start at load exited 0 and wrote nothing, as intended.
+  The later slots have not yet fired for real.
+- Form D filings are now marked seen only after the sheet write succeeds. Before,
+  a failed write lost them for good.
+
+**6. Watch sources.** The main fault was ours. All sources shared one browser tab,
+so Silverstone's certificate error interrupted REAG, which interrupted ACG, and
+so on. Each source now gets its own tab.
+
+| Source | Result |
+|---|---|
+| REAG | Moved to `https://reag.com/about/`; updated in both config files. OK, 3 candidates (UNVERIFIED) |
+| ACG Cincinnati, CFA Society Cincinnati, UC Goering Center | URLs were right all along; unchanged. OK |
+| Silverstone | Not confirmed, left as is and still retired. Self-signed certificate for an unrelated host; plain HTTP is a blank page. No official replacement found |
+
+Correcting a URL now brings a retired source back; before, it stayed retired.
+
+**Also found: credentials in the sheet.** Network error text quoted full request
+URLs, and the notes columns stored it. Now redacted at source for the ingest token,
+`/exec` URL and Census key. Existing cells were not touched (see below).
+
+## Still open
+
+1. **Owner:** clear the notes in Escalations row `ESC-20261225-0813-01-Agentmemory`
+   (token and `/exec` URL). One Escalations row and two Agent Log rows also contain
+   the Census key. If anyone else can open the sheet, replace the token and the key.
+2. 30 Form D filings are marked seen but have no row in Opportunities. Failed
+   writes and the 10-per-run cap can both cause this; not split out or recovered.
+3. The git-ignored `config.json` still has the older Census setup: four Ohio
+   counties and the broad NAICS list, where `config.example.json` has seven
+   counties and the fire/pest focus codes. Left for the owner to decide.
+4. The Mac still has to be awake, logged in and online at one of the slots. A
+   repeating wake at 09:58 already exists, just ahead of the 10:05 slot. No
+   `sudo` step is needed; a new `pmset repeat` would replace that wake.
+5. The weekly job was not run or changed. It has the same exposure to sleep.

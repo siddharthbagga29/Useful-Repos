@@ -103,6 +103,7 @@ def pull(cfg: dict) -> dict:
                                 "estab": estab, "emp": emp, "payann": pay,
                                 "url": shown})
         except Exception as e:
-            out["errors"].append(f"{c['name']}: {e} — {shown}")
+            # requests quotes the URL it failed on, key included.
+            out["errors"].append(f"{c['name']}: {str(e).replace(key, '<key>')} — {shown}")
         time.sleep(0.4)   # be polite to a public API
     return out

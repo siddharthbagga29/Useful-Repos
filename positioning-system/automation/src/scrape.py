@@ -104,10 +104,14 @@ def fetch(sources: list[dict], user_agent: str, timeout_ms: int = 30000) -> dict
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=True)
         ctx = browser.new_context(user_agent=user_agent)
-        page = ctx.new_page()
         for s in sources:
             res = {"ok": False, "hash": "", "text_len": 0, "http_status": None,
                    "people": [], "events": [], "error": ""}
+            # A fresh tab per source. In a shared tab, one failed load leaves
+            # Chromium still navigating to its error page, which interrupts the
+            # next source, and so on down the list: one bad certificate retired
+            # four healthy sites.
+            page = ctx.new_page()
             try:
                 resp = page.goto(s["url"], timeout=timeout_ms, wait_until="domcontentloaded")
                 # A 404 page still has a body; hashing it would look like a live source.
@@ -140,6 +144,8 @@ def fetch(sources: list[dict], user_agent: str, timeout_ms: int = 30000) -> dict
                     res["events"] = _events_candidates(lines)
             except Exception as e:
                 res["error"] = str(e)[:300]
+            finally:
+                page.close()
             results[s["id"]] = res
         ctx.close()
         browser.close()

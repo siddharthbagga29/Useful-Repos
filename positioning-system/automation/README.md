@@ -125,17 +125,15 @@ tail -20 ~/.positioning-os/logs/daily.out    # yesterday's run
 
 ## The laptop-asleep problem — read this
 
-launchd does **not** run a job while the Mac is asleep, and `StartCalendarInterval`
-fires on wake only if the machine wakes at all. A closed laptop silently skips
-the day.
+A closed laptop on battery wakes for only a few seconds at a time, often with no
+network, and nothing runs after a restart until you log in. So the job does not
+depend on 07:15 alone: it also starts at login and at 10:05, 13:05 and 18:05.
+Those later starts exit at once if a run already succeeded that day.
 
-Three options, in order of how much I'd recommend them:
-
-1. **Leave the lid open on charge overnight** — simplest, costs nothing.
-2. **`sudo pmset repeat wakeorpoweron MTWRFSU 07:10:00`** — schedules a wake five
-   minutes before the job. Works on most Macs on AC power.
-3. Accept gaps. The Apps Script side still runs every day regardless, so you
-   always get the Census pull and the KPI email; only the browser work pauses.
+It still needs the Mac awake, logged in and online at one of those moments.
+Leaving the lid open on charge is the simplest way. A scheduled wake
+(`pmset -g sched` shows yours) helps too, but macOS keeps only one repeating
+wake, so setting a new one with `sudo pmset repeat` replaces the old.
 
 The daily email says **"No agent run recorded in the last 24 hours"** in red when
 this happens, so a silent gap is impossible.
@@ -148,7 +146,7 @@ this happens, so a silent gap is impossible.
 
 | Column | What it changes |
 |---|---|
-| `Consecutive Failures` | 3 strikes and the source is dropped from the rotation and escalated to you |
+| `Consecutive Failures` | 3 strikes and the source is dropped from the rotation and escalated to you; correcting its URL in `config.json` brings it back |
 | `Items Found (total)` | productive sources get a lower (better) `Priority` and are scraped first |
 | `Content Hash` | a change versus last run is what triggers a HIGH escalation |
 | `Priority` | recomputed each run from yield and failures |

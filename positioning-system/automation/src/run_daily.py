@@ -6,7 +6,7 @@ so a browser failure can never cost you the one deliverable that always works.
 Every stage is wrapped; one failure never aborts the run.
 """
 from __future__ import annotations
-import datetime as dt, sys, time
+import datetime as dt, socket, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
@@ -17,8 +17,46 @@ from automation.src.memory import Memory
 from automation.src.sheets import Book
 
 
-def main() -> int:
+START = dt.time(7, 15)
+
+
+def _skip_reason(marker: Path, now: dt.datetime) -> str:
+    """launchd starts this at login and at several times a day so a morning lost
+    to sleep, a dead network or a reboot is made up later. Only the first one
+    that succeeds does any work."""
+    if now.time() < START:
+        return "before 07:15"
+    try:
+        if marker.read_text().strip() == now.date().isoformat():
+            return "already ran today"
+    except OSError:
+        pass
+    return ""
+
+
+def _online(tries: int = 6, wait: float = 10) -> bool:
+    for i in range(tries):
+        try:
+            socket.getaddrinfo("script.google.com", 443)
+            return True
+        except OSError:
+            if i < tries - 1:
+                time.sleep(wait)
+    return False
+
+
+def main(scheduled: bool = False) -> int:
     cfg = load()
+    marker = Path(cfg["state_dir"]) / "last_success"
+    if scheduled:
+        if _skip_reason(marker, dt.datetime.now()):
+            return 0
+        if not _online():
+            print(f"{dt.datetime.now():%Y%m%d-%H%M}: no network, will retry at the next slot",
+                  file=sys.stderr)
+            return 1
+    today = dt.date.today().isoformat()
+    seen_filings = None
     run_t0 = time.time()
     run_id = dt.datetime.now().strftime("%Y%m%d-%H%M")
     book = Book(cfg)
@@ -76,6 +114,7 @@ def main() -> int:
     t0 = time.time()
     try:
         f = edgar.recent_form_d(cfg)
+        seen_filings = f.get("seen")
         for i, fil in enumerate(f["filings"][:10], 1):
             book.append("Opportunities", [[
                 f"OPP-{run_id}-{fil['state']}-{i}", "Deal",
@@ -160,8 +199,8 @@ def main() -> int:
     # ---- 3. Watch sources: change detection + candidate extraction ----------
     t0 = time.time()
     limit = cfg.get("max_consecutive_failures_before_escalation", 3)
-    live = [s for s in cfg["watch_sources"] if not mem.should_skip(s["id"], limit)]
-    skipped = [s for s in cfg["watch_sources"] if mem.should_skip(s["id"], limit)]
+    live = [s for s in cfg["watch_sources"] if not mem.should_skip(s, limit)]
+    skipped = [s for s in cfg["watch_sources"] if mem.should_skip(s, limit)]
 
     for s in skipped:
         book.escalate(run_id, "MEDIUM", "Scraper retired",
@@ -233,8 +272,11 @@ def main() -> int:
     except Exception as e:
         print(f"run {run_id}: FLUSH FAILED — {e}", file=sys.stderr)
         return 1
+    marker.write_text(today)
+    if seen_filings is not None:
+        edgar.save_seen(cfg, seen_filings)
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    raise SystemExit(main(scheduled="--scheduled" in sys.argv[1:]))
