@@ -8,7 +8,7 @@ BASE="$HOME_DIR/.positioning-os"
 VENV="$BASE/venv"
 
 echo "repo:  $REPO"
-mkdir -p "$BASE/logs" "$BASE/state"
+mkdir -p "$BASE/logs" "$BASE/state" "$BASE/deals" "$BASE/memos"
 
 echo "==> python venv"
 python3 -m venv "$VENV"

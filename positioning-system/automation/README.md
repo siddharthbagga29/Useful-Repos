@@ -6,6 +6,7 @@ What this does, end to end:
 MacBook (launchd, daily 07:15)
    ├── Census CBP API ──────────┐
    ├── SEC EDGAR Form D ────────┤
+   ├── Eight-agent deal team ───┤   (../ai-pe-firm)
    └── Playwright: team pages,  ├──► writes rows to your Google Sheet
        event calendars ─────────┘     (+ Escalations, + Agent Memory)
 

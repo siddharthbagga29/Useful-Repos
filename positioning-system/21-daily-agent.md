@@ -34,6 +34,10 @@ there, and every future run inherits the correction.
 
 ## §2. The team
 
+> Deals are judged by the eight-agent team in `ai-pe-firm/`, which runs on the
+> laptop every morning. The specialists below cover research, contacts and
+> outreach. See `ai-pe-firm/README.md`.
+
 One orchestrator dispatches eight specialists, each defined in `.claude/agents/`
 with its own instructions, tools and standards. Nothing reaches you ungated.
 

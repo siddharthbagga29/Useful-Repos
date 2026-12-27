@@ -1,0 +1,28 @@
+{
+  "name": "Riverbend HVAC Services",
+  "industry": "HVAC",
+  "location": "Cincinnati, OH",
+  "description": "Residential and light commercial heating and cooling installation, repair and maintenance. About 1,900 households on paid maintenance plans renewing yearly. Owner is retiring after 22 years; a general manager runs day-to-day operations. Lease on the shop renews in 2028.",
+  "asking_price": 3400000,
+  "employees": 26,
+  "years_in_business": 22,
+  "notes": "Technician hiring is the main constraint; two techs left in 2025. Fleet of 14 vans, 5 due for replacement.",
+  "customers": [
+    {
+      "name": "Hillcrest Property Management",
+      "share": 0.07
+    },
+    {
+      "name": "Oakview Builders",
+      "share": 0.05
+    },
+    {
+      "name": "St. Mark School District",
+      "share": 0.03
+    },
+    {
+      "name": "Westwood Apartments",
+      "share": 0.03
+    }
+  ]
+}

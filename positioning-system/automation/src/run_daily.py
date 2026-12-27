@@ -11,7 +11,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from automation.src import approvals, census, edgar, scrape
+from automation.src import approvals, census, dealteam, edgar, scrape
 from automation.src.config import load
 from automation.src.memory import Memory
 from automation.src.sheets import Book
@@ -124,6 +124,37 @@ def main() -> int:
                      time.time() - t0, "; ".join(a["errors"])[:300])
     except Exception as e:
         book.log(run_id, "approvals", "process", "EXCEPTION", 0, "",
+                 time.time() - t0, str(e)[:400])
+
+    # ---- 2c. The deal team: all eight agents on every new or changed deal ----
+    t0 = time.time()
+    try:
+        d = dealteam.review(book, run_id, cfg)
+        n = len(d["reviewed"])
+        result = ("OK" if n else "FAILED" if d["errors"]
+                  else "EMPTY" if not d["candidates"] else "UNCHANGED")
+        note = ("; ".join(f"{r['name']}: {r['recommendation']}" for r in d["reviewed"])
+                or ("No deals to review: Deal Pipeline, the deals folder and "
+                    "listings.csv are all empty." if not d["candidates"]
+                    else f"{d['candidates']} deal(s) on file, none changed."))
+        if d["waiting"]:
+            note += f" {d['waiting']} more wait for the next run."
+        if d["errors"]:
+            note += " Errors: " + "; ".join(d["errors"])
+        book.log(run_id, "dealteam", "eight-agent review", result, n, "",
+                 time.time() - t0, note[:400])
+        for r in d["reviewed"]:
+            if r["recommendation"].startswith(("Advance", "Dig deeper")):
+                book.escalate(run_id, "MEDIUM", "Deal memo ready",
+                              f"{r['name']}: {r['recommendation']}.",
+                              "The team has scored it; the decision is yours. Nothing is "
+                              "actionable until immigration counsel clears it.",
+                              "Read the memo named in the Deal Team tab, then write PASS or "
+                              "ADVANCE in the Your Decision column.",
+                              notes=f"Firm score {r['score']}/10")
+                escalations += 1
+    except Exception as e:
+        book.log(run_id, "dealteam", "eight-agent review", "EXCEPTION", 0, "",
                  time.time() - t0, str(e)[:400])
 
     # ---- 3. Watch sources: change detection + candidate extraction ----------

@@ -3,6 +3,10 @@
   "ingest_token": "PASTE_THE_TOKEN_FROM_setupIngestToken_HERE",
   "census_api_key": "PASTE_YOUR_CENSUS_API_KEY_HERE",
   "state_dir": "~/.positioning-os/state",
+  "deals_dir": "~/.positioning-os/deals",
+  "listings_csv": "~/.positioning-os/listings.csv",
+  "memo_dir": "~/.positioning-os/memos",
+  "max_reviews_per_run": 5,
   "census_year": "2022",
   "counties": [
     {

@@ -1,0 +1,78 @@
+{
+  "llm": {
+    "provider": "none",
+    "model": "llama3.1:8b",
+    "base_url": "http://localhost:11434",
+    "api_key_env": "",
+    "temperature": 0.2,
+    "timeout_seconds": 180
+  },
+  "screen": {
+    "industries": [
+      "Fire",
+      "Life Safety",
+      "Sprinkler",
+      "Backflow",
+      "Pest"
+    ],
+    "min_revenue": 3500000,
+    "max_revenue": 8000000,
+    "min_cash_flow_margin": 0.12,
+    "max_asking_multiple": 6.0,
+    "locations": [
+      "Cincinnati",
+      "Hamilton County",
+      "Butler County",
+      "Warren County",
+      "Clermont County",
+      "West Chester",
+      "Mason",
+      "Fairfield",
+      "Milford",
+      "Blue Ash",
+      "Sharonville",
+      "Loveland",
+      "Boone County",
+      "Kenton County",
+      "Campbell County",
+      "Northern Kentucky",
+      "Covington",
+      "Florence, KY",
+      "Erlanger"
+    ],
+    "shortlist_size": 5
+  },
+  "valuation": {
+    "default_multiple_range": [
+      4.5,
+      6.0
+    ],
+    "industry_multiples": {},
+    "discount_rate": 0.2,
+    "terminal_growth": 0.02,
+    "projection_years": 5,
+    "sde_multiple_discount": 1.0,
+    "max_entry_multiple": 6.0
+  },
+  "risk": {
+    "max_debt_to_ebitda": 3.25,
+    "max_top_customer_share": 0.1,
+    "max_top5_customer_share": 0.5,
+    "min_years_of_financials": 3,
+    "max_addbacks_share": 0.2
+  },
+  "research": {
+    "web_search": true,
+    "max_results": 6
+  },
+  "sec_user_agent": "",
+  "_sources": {
+    "screen": "acquisition-research/01 answers 4, 5 and 8",
+    "valuation.default_multiple_range": "acquisition-research/01 answer 5 (what this firm will PAY, not a market comp)",
+    "valuation.max_entry_multiple": "IC rule 1",
+    "risk.max_debt_to_ebitda": "IC rule 3",
+    "risk.max_top_customer_share": "acquisition-research/01 answer 4",
+    "risk.max_addbacks_share": "IC rule 9",
+    "min_cash_flow_margin, discount_rate, terminal_growth, sde_multiple_discount, max_top5_customer_share": "framework defaults, not from the acquisition pack"
+  }
+}

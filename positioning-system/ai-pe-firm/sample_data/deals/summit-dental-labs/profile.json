@@ -1,0 +1,17 @@
+{
+  "name": "Summit Dental Labs",
+  "industry": "Dental",
+  "location": "Columbus, OH",
+  "description": "Dental laboratory making crowns, bridges, implants and clear aligners for about 140 dental practices. The owner holds the relationships with the two largest practice groups and handles all sales. Uses one sole supplier for zirconia blocks.",
+  "asking_price": 3600000,
+  "employees": 18,
+  "years_in_business": 14,
+  "notes": "2025 EBITDA includes a one-time equipment vendor rebate of $120,000. A former employee filed a wage claim in 2025 that is still open.",
+  "customers": [
+    {"name": "Bright Smiles Dental Group", "share": 0.19},
+    {"name": "Capitol Family Dentistry", "share": 0.12},
+    {"name": "Northland Orthodontics", "share": 0.06},
+    {"name": "Dr. Patel DDS", "share": 0.04},
+    {"name": "Easton Dental Partners", "share": 0.04}
+  ]
+}

@@ -53,9 +53,9 @@ be created. The Apps Script endpoint replaces it entirely.
 | When | Where | What |
 |---|---|---|
 | 07:00 daily | Google | Census (if the Mac hasn't), Dashboard repair, CRM audit |
-| 07:15 daily | Mac | Eight sources scraped, change detected, Form D screened |
+| 07:15 daily | Mac | Census, Form D, then the eight-agent deal team (`ai-pe-firm/`) on every new or changed deal, then eight sources scraped |
 | 08:00 daily | Google | Report email: what was **done**, plus KPIs |
-| Sun 17:00 | Mac | Writes the weekly row |
+| Sun 17:00 | Mac | Writes the weekly row, including the week's deals ranked by the Investment Director |
 | Sun 18:00 | Google | Weekly email |
 
 `RunAtLoad` is off on both launchd jobs: **if the Mac is asleep at 07:15 the day

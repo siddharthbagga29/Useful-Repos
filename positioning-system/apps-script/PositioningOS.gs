@@ -26,7 +26,7 @@ var T = {
   COS: 'Target Companies', EVENTS: 'Events', RESEARCH: 'Investment Research',
   PROJ: 'Portfolio Projects', APPS: 'Applications', OPPS: 'Opportunities',
   SOURCES: 'Sources & Verification', TRADES: 'Trade Ideas',
-  LEADS: 'NEXUS Leads',
+  LEADS: 'NEXUS Leads', TEAM: 'Deal Team',
   LOG: 'Agent Log', ESC: 'Escalations', MEM: 'Agent Memory', WEEK: 'Weekly Report'
 };
 
@@ -35,6 +35,7 @@ HEADERS[T.LOG] = ['Run ID','Timestamp','Module','Action','Result','Items','Sourc
 HEADERS[T.ESC] = ['Escalation ID','Raised','Severity','Category','What happened','Why it needs you','Suggested action','Source URL','Status','Resolved','Notes'];
 HEADERS[T.MEM] = ['Source ID','Kind','Org','URL','Last Success','Last Failure','Consecutive Failures','Total Runs','Items Found (last)','Items Found (total)','Content Hash','Priority','Notes'];
 HEADERS[T.WEEK] = ['Week ending','Runs','Census pulls','Establishments logged','Form D filings','Sources watched','Changes detected','Open escalations (HIGH)','Open escalations (MEDIUM)','Dead sources','Narrative','Emailed'];
+HEADERS[T.TEAM] = ['Review ID','Reviewed','Target ID','Name','Recommendation','Firm Score','01 Deal Scout','02 Financial Analyst','03 Market Research','04 Competitor Analysis','05 Valuation','06 Due Diligence','07 Risk Review','Earnings Basis','Value Low','Value High','Hard Stops','Flags','Known So Far','Memo','Your Decision','Fingerprint'];
 HEADERS[T.LEADS] = ['Source','Status','Title','Organization','Kind','URL','Location','Deadline','Fit %','Why','Work Authorization','Found','Logged At','Notes'];
 HEADERS[T.TRADES] = ['Idea ID','Received','Source','Platform','Market','Direction','Entry','Stop','Target','Size Hint','Timeframe','Rationale','Confidence','Valid Until','Status','Decided At','Fill Price','Actual Size','Result','Notes'];
 
@@ -615,6 +616,31 @@ function dailyRun_() {
   } catch (e) { Logger.log('formd: ' + e); }
 }
 
+/** What the eight-agent deal team did since `cut`. Says so when it had nothing
+ *  to review or did not run, so silence is never mistaken for a quiet market. */
+function dealTeamHtml_(logs, cut) {
+  var ran = logs.filter(function (r) { return r.Module === 'dealteam'; });
+  var out = '<h3>Deal team</h3>';
+  var byId = {}, order = [];
+  rows_(T.TEAM, 100).forEach(function (r) {
+    if (!r.Reviewed || new Date(r.Reviewed) < cut) return;
+    var id = String(r['Target ID']);
+    if (!byId[id]) order.push(id);
+    byId[id] = r;
+  });
+  if (order.length) {
+    return out + '<ul>' + order.map(function (id) {
+      var r = byId[id];
+      return '<li><b>' + esc_(r.Name) + '</b> — ' + esc_(r.Recommendation)
+        + (r['Firm Score'] !== '' ? ' (' + esc_(r['Firm Score']) + '/10)' : ' (not scored)')
+        + (r['Hard Stops'] ? '<br><i>' + esc_(r['Hard Stops']) + '</i>' : '') + '</li>';
+    }).join('') + '</ul>';
+  }
+  return out + '<p>' + (ran.length ? esc_(ran[ran.length - 1].Notes)
+    : 'Did not run. It runs on the laptop.') + '</p>';
+}
+
+
 /* =========================== DAILY EMAIL =========================== */
 
 function emailDailyReport() {
@@ -666,6 +692,7 @@ function emailDailyReport() {
       '<li><b>' + plural(people, 'person candidate', 'person candidates')
         + '</b> (UNVERIFIED — confirm titles before use)</li>' +
       '<li><b>' + plural(failed, 'module failure', 'module failures') + '</b></li></ul>' +
+    dealTeamHtml_(logs, cut) +
     '<h3>KPIs</h3><ul>' +
       '<li>Contacts in CRM: <b>' + cnt(T.PEOPLE, 2) + '</b></li>' +
       '<li>Companies on radar: <b>' + cnt(T.COS, 2) + '</b></li>' +
@@ -678,19 +705,23 @@ function emailDailyReport() {
   // that argues with itself is one you stop reading.
   // Every run re-raises the faults that are still true, so the same five lines
   // arrived seventy times and the email became unreadable. Collapse on what the
-  // row actually says and carry the repeat count, which is itself the signal:
-  // a fault standing for fourteen runs is worse than one standing for one.
+  // row actually says and carry the count AND the last date. Nothing closes a
+  // row when its fault clears, so a count alone made faults fixed ten days
+  // earlier read as live ones.
   var render = function (list) {
     var order = [], byKey = {};
     list.forEach(function (e) {
       var key = String(e.Category) + '|' + String(e['What happened']);
-      if (!byKey[key]) { byKey[key] = { e: e, n: 0 }; order.push(key); }
+      if (!byKey[key]) { byKey[key] = { e: e, n: 0, last: null }; order.push(key); }
       byKey[key].n++;
+      var at = e.Raised ? new Date(e.Raised) : null;
+      if (at && !isNaN(at) && (!byKey[key].last || at > byKey[key].last)) byKey[key].last = at;
     });
     return '<ul>' + order.map(function (key) {
       var g = byKey[key], e = g.e;
       return '<li><b>' + esc_(e.Category) + ':</b> ' + esc_(e['What happened']) +
-        (g.n > 1 ? ' <b>(still open after ' + g.n + ' runs)</b>' : '') +
+        ' <b>(raised ' + (g.n > 1 ? g.n + ' times, last ' : '')
+          + (g.last ? Utilities.formatDate(g.last, tz, 'd MMM') : 'undated') + ')</b>' +
         '<br><i>' + esc_(e['Why it needs you']) + '</i><br>→ ' + esc_(e['Suggested action']) +
         (e['Source URL'] ? ' <a href="' + esc_(e['Source URL']) + '">open</a>' : '') + '</li>';
     }).join('') + '</ul>';

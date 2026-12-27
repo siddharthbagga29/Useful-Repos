@@ -29,6 +29,10 @@ CASES = "Case Library"
 GATES = "Gates"
 SCORECARD = "Weekly Scorecard"
 
+# One row per review by the eight-agent team in ../ai-pe-firm. "Your Decision"
+# is the owner's column; the agent only ever reads it.
+DEAL_TEAM = "Deal Team"
+
 # Signals arrive from TradingView; they are never generated here. Execution is
 # manual on Kalshi / Tradovate / wherever — this tab is the queue and the record.
 TRADES = "Trade Ideas"
@@ -50,6 +54,12 @@ HEADERS = {
             "Owner", "Certificate No", "Certificate Expiry", "Source",
             "Source URL", "Verification", "Date Verified", "Screen Score",
             "Screen Notes", "Disqualifiers", "Stage", "Next Action", "Notes"],
+    DEAL_TEAM: ["Review ID", "Reviewed", "Target ID", "Name", "Recommendation",
+                "Firm Score", "01 Deal Scout", "02 Financial Analyst",
+                "03 Market Research", "04 Competitor Analysis", "05 Valuation",
+                "06 Due Diligence", "07 Risk Review", "Earnings Basis",
+                "Value Low", "Value High", "Hard Stops", "Flags",
+                "Known So Far", "Memo", "Your Decision", "Fingerprint"],
     OPERATORS: ["Operator ID", "Name", "Current Employer", "Title",
                 "Years in Fire/Life Safety", "Branch P&L Owned", "Certifications",
                 "Cincinnati Ties", "Why Available", "Source", "Source URL",

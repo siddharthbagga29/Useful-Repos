@@ -34,7 +34,18 @@ const occurrences=(body.match(/Agent Memory tab could not be read/g)||[]).length
 const sect=body.slice(body.indexOf('Needs a decision from you'));
 check('15 open rows collapse to 2 bullets', (sect.match(/<li>/g)||[]).length===2, 'li='+(sect.match(/<li>/g)||[]).length);
 check('the repeated fault appears once', occurrences===1, 'appeared '+occurrences+' times');
-check('repeat count is shown', /still open after 14 runs/.test(body), body.slice(body.indexOf('Agent memory'),body.indexOf('Agent memory')+180));
+check('repeat count is shown', /raised 14 times, last/.test(body), body.slice(body.indexOf('Agent memory'),body.indexOf('Agent memory')+180));
 check('the distinct fault survives', /Scraper crashed/.test(body));
+check('deal team says it did not run', /Did not run\. It runs on the laptop/.test(body));
+tabs['Deal Team']={rows:[['Reviewed','Target ID','Name','Recommendation','Firm Score','Hard Stops'],
+  [new Date(Date.now()-3*864e5).toISOString(),'T0','Old Co','Pass','',''],
+  [new Date().toISOString(),'T1','Acme <Fire>','Research further: no financials yet','','']]};
+global.__e();
+check('todays review is in the email', mail.htmlBody.includes('Acme &lt;Fire>') && mail.htmlBody.includes('(not scored)'));
+check('older reviews are left out', !mail.htmlBody.includes('Old Co'));
+delete tabs['Deal Team'];
+tabs['Agent Log'].rows.push(['R1',new Date().toISOString(),'dealteam','eight-agent review','EMPTY',0,'',0,'No deals to review: all empty.']);
+global.__e();
+check('an empty pipeline is stated', mail.htmlBody.includes('No deals to review: all empty.'));
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail?1:0);

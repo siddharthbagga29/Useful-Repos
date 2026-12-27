@@ -7,3 +7,7 @@ positioning-system/automation/config.json
 # Python bytecode
 __pycache__/
 *.pyc
+
+# Deal memos hold sellers' numbers
+positioning-system/ai-pe-firm/output/
+positioning-system/ai-pe-firm/.venv/

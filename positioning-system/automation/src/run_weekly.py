@@ -14,7 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
 from automation.src import scout
 from automation.src.config import load
-from automation.src.sheets import Book, HEADERS, AGENT_LOG, ESCALATIONS, AGENT_MEMORY
+from automation.src.sheets import Book, HEADERS, AGENT_LOG, DEAL_TEAM, ESCALATIONS, AGENT_MEMORY
 
 REPORT_TAB = "Weekly Report"
 HEADERS[REPORT_TAB] = ["Week ending", "Runs", "Census pulls", "Establishments logged",
@@ -83,6 +83,28 @@ def main() -> int:
                       "Open Opportunities, read the screen note, and decide which to "
                       "research further. Nothing is actionable until counsel clears it.")
 
+    # The Investment Director's week: every deal the team looked at, best first.
+    team = {}
+    for r in _recent(safe(DEAL_TEAM, 400), "Reviewed", 7):
+        team[r.get("Target ID")] = r
+    ranked = sorted(team.values(), key=lambda r: float(r.get("Firm Score") or -1), reverse=True)
+    if ranked:
+        committee = (f"Deal team reviewed {len(ranked)} deal(s): " + "; ".join(
+            f"{r.get('Name')} ({r.get('Recommendation')}"
+            + (f", {r['Firm Score']}/10" if r.get("Firm Score") not in ("", None) else "") + ")"
+            for r in ranked[:5]) + ". ")
+    elif any(r.get("Module") == "dealteam" and r.get("Result") == "EMPTY" for r in logs):
+        committee = ("Deal team reviewed nothing: there are no deals on file. Add targets to "
+                     "Deal Pipeline or listings to ~/.positioning-os/listings.csv. ")
+        book.escalate(run_id, "MEDIUM", "Deal team has no deals",
+                      "The eight-agent team ran and had nothing to review.",
+                      "The team only judges what is put in front of it. No source feeds "
+                      "Deal Pipeline automatically.",
+                      "Add firms to Deal Pipeline (Target ID, Name, County, Service Lines, "
+                      "Source URL), or save broker listings as ~/.positioning-os/listings.csv.")
+    else:
+        committee = ""
+
     cats = Counter(e.get("Category", "?") for e in escs)
     top = ", ".join(f"{k} ({v})" for k, v in cats.most_common(4)) or "none"
 
@@ -101,7 +123,7 @@ def main() -> int:
         narrative = (
             f"{runs} runs. Census logged {estabs} establishments across "
             f"{len(census_rows)} pulls. {formd} Form D filings surfaced in OH/KY/IN. "
-            f"{changes} watched pages changed. "
+            f"{changes} watched pages changed. {committee}"
             f"Open escalations by category: {top}. "
             + (f"{len(dead)} source(s) retired after repeated failure and need a URL check. "
                if dead else "")

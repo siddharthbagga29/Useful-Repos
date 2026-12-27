@@ -1,0 +1,5 @@
+# Dashboard only. The scheduled runs need none of this file: they use
+# automation/requirements.txt.
+requests==2.32.3
+streamlit==1.69.0
+ddgs==9.16.1

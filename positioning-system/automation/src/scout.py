@@ -16,7 +16,8 @@ as a deal until counsel says so.
 from __future__ import annotations
 import datetime as dt
 
-from . import dealscreen
+from . import dealscreen, dealteam
+from .sheets import DEAL_TEAM
 
 
 def _existing_target_ids(opps: list[dict]) -> set[str]:
@@ -40,6 +41,15 @@ def promote(book, run_id: str, limit: int = 8) -> dict:
         out["errors"].append(str(e)[:200])
         return out
 
+    # The deal team's latest word on each target. A Pass from the team or from
+    # the owner keeps it out of Opportunities. If the tab cannot be read the IC
+    # screen below still applies.
+    try:
+        reviews = dealteam.latest_reviews(book.read(DEAL_TEAM, 400))
+    except Exception as e:
+        reviews = {}
+        out["errors"].append(f"{DEAL_TEAM}: {str(e)[:160]}")
+
     already = _existing_target_ids(opps)
     today = dt.date.today().isoformat()
 
@@ -62,13 +72,19 @@ def promote(book, run_id: str, limit: int = 8) -> dict:
                 f"{name} — " + " ".join(s["disqualifiers"])[:260],
             ]])
             continue
+        rv = reviews.get(tid, {})
+        if (str(rv.get("Recommendation") or "").startswith("Pass")
+                or str(rv.get("Your Decision") or "").strip().upper() == "PASS"):
+            out["blocked"] += 1
+            continue
         if not s["promote"]:
             continue
         if out["promoted"] >= limit:
             break
 
         why = (f"Fire & life safety ITM target in {t.get('County')}. "
-               f"{dealscreen.summary(t, s)}")
+               f"{dealscreen.summary(t, s)}"
+               + (f" Deal team: {rv['Recommendation']}." if rv.get("Recommendation") else ""))
         next_action = ("Confirm the certificate on the Ohio SFM record, then "
                        "establish revenue mix and whether the owner would carry "
                        "a note. Nothing is actionable until counsel clears it.")
