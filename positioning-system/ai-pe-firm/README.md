@@ -27,6 +27,8 @@ Eight AI agents, one investment team. Built from the idea in seb.ai's "I built m
 | `~/.positioning-os/listings.csv` | Buy-box screen, then a review of whatever fits |
 | `~/.positioning-os/deals/<Target ID>/` with `profile.json` and `financials.csv` | The full review |
 
+`Deal Pipeline` is filled every day by `automation/src/roster.py` from the Ohio State Fire Marshal's public roster of certified companies.
+
 Each deal is reviewed when it is new or changed, at most five a run. Results go to the `Deal Team` tab, the daily email and Sunday's report. Full memos stay on the laptop in `~/.positioning-os/memos/`. Write `PASS` in **Your Decision** and that deal is never reviewed again.
 
 ### What was changed from the original

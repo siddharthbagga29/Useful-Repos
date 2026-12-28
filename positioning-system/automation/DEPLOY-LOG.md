@@ -159,3 +159,15 @@ URLs, and the notes columns stored it. Now redacted at source for the ingest tok
    repeating wake at 09:58 already exists, just ahead of the 10:05 slot. No
    `sudo` step is needed; a new `pmset repeat` would replace that wake.
 5. The weekly job was not run or changed. It has the same exposure to sleep.
+
+## 27 Dec 2026, evening: catch-up for both jobs, and real companies for the deal team
+
+- `src/guard.py`: both jobs tick every half hour and at login, and act only when due.
+  Adds a lock between them, sleep prevention, a 25-minute limit and four attempts a day.
+- `src/roster.py`: daily intake from the Ohio State Fire Marshal roster into Deal
+  Pipeline. First load: 33 companies, UNVERIFIED, no financials. Three Kentucky
+  addresses could not be matched to a county and are left blank.
+- `config.json` now uses the example's seven counties and fire/pest codes. The old
+  file is kept outside the repo in `~/.positioning-os/`.
+- This closes open items 3 and 5 above. Items 1, 2 and 4 remain; for item 4, any
+  half hour from 07:15 when the Mac is awake, logged in and online is now enough.

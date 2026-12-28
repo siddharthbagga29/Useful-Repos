@@ -12,7 +12,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from automation.src import scout
+from automation.src import guard, scout
 from automation.src.config import load
 from automation.src.sheets import Book, HEADERS, AGENT_LOG, DEAL_TEAM, ESCALATIONS, AGENT_MEMORY
 
@@ -21,6 +21,19 @@ HEADERS[REPORT_TAB] = ["Week ending", "Runs", "Census pulls", "Establishments lo
                   "Form D filings", "Sources watched", "Changes detected",
                         "Open escalations (HIGH)", "Open escalations (MEDIUM)",
                         "Dead sources", "Narrative", "Emailed"]
+
+
+def _skip_reason(marker: Path, now: dt.datetime) -> str:
+    """Due from Sunday 17:00 until a report for that Sunday has been written."""
+    sunday = now.date() - dt.timedelta(days=(now.weekday() + 1) % 7)
+    if now < dt.datetime.combine(sunday, dt.time(17)):
+        sunday -= dt.timedelta(days=7)
+    try:
+        if marker.read_text().strip() >= sunday.isoformat():
+            return "already written"
+    except OSError:
+        pass
+    return ""
 
 
 def _recent(rows, field, days):
@@ -98,9 +111,9 @@ def main() -> int:
                      "Deal Pipeline or listings to ~/.positioning-os/listings.csv. ")
         book.escalate(run_id, "MEDIUM", "Deal team has no deals",
                       "The eight-agent team ran and had nothing to review.",
-                      "The team only judges what is put in front of it. No source feeds "
-                      "Deal Pipeline automatically.",
-                      "Add firms to Deal Pipeline (Target ID, Name, County, Service Lines, "
+                      "The daily roster step fills Deal Pipeline from the Ohio State Fire "
+                      "Marshal's list, so an empty pipeline means that step is failing.",
+                      "Check the roster rows in Agent Log. You can also add firms to Deal Pipeline (Target ID, Name, County, Service Lines, "
                       "Source URL), or save broker listings as ~/.positioning-os/listings.csv.")
     else:
         committee = ""
@@ -138,9 +151,13 @@ def main() -> int:
         len(mems), changes, high, med, len(dead), narrative, "NO",
     ]])
     book.flush()
+    (Path(cfg["state_dir"]) / "last_weekly").write_text(dt.date.today().isoformat())
     print(f"weekly report written: {runs} runs, {high} HIGH, {med} MEDIUM open")
     return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    state = load()["state_dir"]
+    raise SystemExit(guard.run(
+        "weekly", main, lambda: _skip_reason(Path(state) / "last_weekly", dt.datetime.now()),
+        state, "--scheduled" in sys.argv[1:]))

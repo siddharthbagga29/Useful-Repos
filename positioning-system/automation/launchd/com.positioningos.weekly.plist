@@ -7,11 +7,14 @@
   <array>
     <string>__VENV__/bin/python</string>
     <string>__REPO__/positioning-system/automation/src/run_weekly.py</string>
+    <string>--scheduled</string>
   </array>
   <key>WorkingDirectory</key><string>__REPO__</string>
   <key>StartCalendarInterval</key>
   <dict><key>Weekday</key><integer>0</integer><key>Hour</key><integer>17</integer><key>Minute</key><integer>0</integer></dict>
-  <key>RunAtLoad</key><false/>
+  <!-- Sunday 17:00 is the run. Other ticks only act if that report is missing. -->
+  <key>StartInterval</key><integer>1800</integer>
+  <key>RunAtLoad</key><true/>
   <key>StandardOutPath</key><string>__HOME__/.positioning-os/logs/weekly.out</string>
   <key>StandardErrorPath</key><string>__HOME__/.positioning-os/logs/weekly.err</string>
 </dict>

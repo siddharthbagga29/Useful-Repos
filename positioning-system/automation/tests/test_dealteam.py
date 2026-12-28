@@ -184,6 +184,7 @@ class DealTeam(unittest.TestCase):
              mock.patch.object(run_daily, "Book", return_value=book), \
              mock.patch.object(run_daily.census, "pull", return_value={"rows": [], "naics": "x", "total": 0, "errors": []}), \
              mock.patch.object(run_daily.edgar, "recent_form_d", return_value={"filings": [], "errors": []}), \
+             mock.patch.object(run_daily.roster, "download", side_effect=OSError("no network in tests")), \
              mock.patch.object(run_daily.scrape, "fetch", return_value={}):
             self.assertEqual(run_daily.main(), 0)
         return [r for r in book.tabs["Agent Log"] if r["Module"] == "dealteam"]

@@ -127,7 +127,7 @@ tail -20 ~/.positioning-os/logs/daily.out    # yesterday's run
 
 A closed laptop on battery wakes for only a few seconds at a time, often with no
 network, and nothing runs after a restart until you log in. So the job does not
-depend on 07:15 alone: it also starts at login and at 10:05, 13:05 and 18:05.
+depend on 07:15 alone: it also starts at login and every half hour, and does nothing once a run has succeeded that day (`src/guard.py`). The weekly job works the same way from Sunday 17:00.
 Those later starts exit at once if a run already succeeded that day.
 
 It still needs the Mac awake, logged in and online at one of those moments.

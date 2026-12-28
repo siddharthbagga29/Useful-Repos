@@ -6,12 +6,12 @@ so a browser failure can never cost you the one deliverable that always works.
 Every stage is wrapped; one failure never aborts the run.
 """
 from __future__ import annotations
-import datetime as dt, socket, sys, time
+import datetime as dt, sys, time
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from automation.src import approvals, census, dealteam, edgar, scrape
+from automation.src import approvals, census, dealteam, edgar, guard, roster, scrape
 from automation.src.config import load
 from automation.src.memory import Memory
 from automation.src.sheets import Book
@@ -21,9 +21,8 @@ START = dt.time(7, 15)
 
 
 def _skip_reason(marker: Path, now: dt.datetime) -> str:
-    """launchd starts this at login and at several times a day so a morning lost
-    to sleep, a dead network or a reboot is made up later. Only the first one
-    that succeeds does any work."""
+    """launchd ticks all day (see guard.py). Only the first run of the day that
+    succeeds does any work."""
     if now.time() < START:
         return "before 07:15"
     try:
@@ -34,27 +33,9 @@ def _skip_reason(marker: Path, now: dt.datetime) -> str:
     return ""
 
 
-def _online(tries: int = 6, wait: float = 10) -> bool:
-    for i in range(tries):
-        try:
-            socket.getaddrinfo("script.google.com", 443)
-            return True
-        except OSError:
-            if i < tries - 1:
-                time.sleep(wait)
-    return False
-
-
-def main(scheduled: bool = False) -> int:
+def main() -> int:
     cfg = load()
     marker = Path(cfg["state_dir"]) / "last_success"
-    if scheduled:
-        if _skip_reason(marker, dt.datetime.now()):
-            return 0
-        if not _online():
-            print(f"{dt.datetime.now():%Y%m%d-%H%M}: no network, will retry at the next slot",
-                  file=sys.stderr)
-            return 1
     today = dt.date.today().isoformat()
     seen_filings = None
     run_t0 = time.time()
@@ -82,16 +63,17 @@ def main(scheduled: bool = False) -> int:
     try:
         c = census.pull(cfg)
         if c["rows"]:
+            where = ", ".join(r["county"] for r in c["rows"])
             detail = "; ".join(f"{r['county']} {r['estab']} estab / {r['emp']} emp" for r in c["rows"])
             book.append("Investment Research", [[
                 f"CBP-{run_id}-{c['naics']}", dt.date.today().isoformat(),
                 f"NAICS {c['naics']}" + (f" — {c['label']}" if c["label"] else ""),
                 "Market sizing",
-                f"How many establishments in NAICS {c['naics']} operate in the four-county region?",
-                f"{c['total']} establishments across Hamilton, Butler, Warren, Clermont (CBP {cfg['census_year']})",
+                f"How many establishments in NAICS {c['naics']} operate in the target counties?",
+                f"{c['total']} establishments across {where} (CBP {cfg['census_year']})",
                 detail, "Tier 1 - Primary/Gov/SEC", c["rows"][0]["url"],
                 dt.date.today().isoformat(), "High", "P1 sector thesis",
-                f"There are {c['total']} establishments in NAICS {c['naics']} across the four counties "
+                f"There are {c['total']} establishments in NAICS {c['naics']} across {len(c['rows'])} counties "
                 f"— that is the acquirable universe before any size filter.",
                 0.25, "Auto-pulled by run_daily.py",
             ]])
@@ -165,7 +147,25 @@ def main(scheduled: bool = False) -> int:
         book.log(run_id, "approvals", "process", "EXCEPTION", 0, "",
                  time.time() - t0, str(e)[:400])
 
-    # ---- 2c. The deal team: all eight agents on every new or changed deal ----
+    # ---- 2c. New companies for the deal team, from the state's own roster ----
+    t0 = time.time()
+    try:
+        n = roster.collect(book)
+        note = (f"{n['on_roster']} local fire companies on file, {len(n['added'])} new. "
+                f"{n['passed_over']} other local certificate holders passed over (name does "
+                f"not say fire or sprinkler), {n['outside']} outside the counties.")
+        if n["gone"]:
+            note += " No longer active on the roster: " + ", ".join(n["gone"]) + "."
+        if n["errors"]:
+            note += " Errors: " + "; ".join(n["errors"])
+        book.log(run_id, "roster", "Ohio certified fire companies",
+                 "OK" if n["added"] else "FAILED" if n["errors"] else "UNCHANGED",
+                 len(n["added"]), roster.URL, time.time() - t0, note[:400])
+    except Exception as e:
+        book.log(run_id, "roster", "Ohio certified fire companies", "EXCEPTION", 0,
+                 roster.URL, time.time() - t0, str(e)[:400])
+
+    # ---- 2d. The deal team: all eight agents on every new or changed deal ----
     t0 = time.time()
     try:
         d = dealteam.review(book, run_id, cfg)
@@ -279,4 +279,7 @@ def main(scheduled: bool = False) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(scheduled="--scheduled" in sys.argv[1:]))
+    state = load()["state_dir"]
+    raise SystemExit(guard.run(
+        "daily", main, lambda: _skip_reason(Path(state) / "last_success", dt.datetime.now()),
+        state, "--scheduled" in sys.argv[1:]))

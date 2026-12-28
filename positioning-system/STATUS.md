@@ -58,9 +58,9 @@ be created. The Apps Script endpoint replaces it entirely.
 | Sun 17:00 | Mac | Writes the weekly row, including the week's deals ranked by the Investment Director |
 | Sun 18:00 | Google | Weekly email |
 
-The Mac's daily job also starts at login and at 10:05, 13:05 and 18:05, and exits
+The Mac's daily job also starts at login and every half hour, and exits
 at once if a run already succeeded that day. If the Mac is asleep, offline or
-logged out at all of them, the day is skipped. The weekly job has no catch-up.
+logged out at all of them, the day is skipped. The weekly job catches up the same way.
 The Google half still runs, so a Census pull and the
 report arrive regardless — the email will say the Mac did not run.
 
